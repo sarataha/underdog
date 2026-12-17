@@ -1,0 +1,16 @@
+misconfigurations:
+  - id: KSV-0017
+    paths: ["platform/gpu/amdgpu-device-plugin.yaml"]
+    statement: The AMD device plugin must run privileged to discover GPUs on the host.
+  - id: KSV-0121
+    paths: ["platform/gpu/amdgpu-device-plugin.yaml"]
+    statement: The device plugin mounts the kubelet device-plugin socket and /sys from the host.
+  - id: KSV-0014
+    paths: ["platform/gpu/amdgpu-device-plugin.yaml"]
+    statement: Upstream AMD manifest; the plugin writes its socket under a host path.
+  - id: KSV-0118
+    paths: ["platform/gpu/amdgpu-device-plugin.yaml"]
+    statement: Upstream AMD manifest, kept as published apart from the pinned image tag.
+  - id: KSV-0014
+    paths: ["platform/serving/qwen35-4b.yaml"]
+    statement: vLLM compiles GPU kernels into /usr/local/lib and /root at runtime.

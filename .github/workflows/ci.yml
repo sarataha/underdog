@@ -8,14 +8,43 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  test:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.17"
       - run: uv sync --locked
-      - run: uv run ruff check
-      - run: uv run ruff format --check
-      - run: uv run pytest
+      - run: make lint test
+
+  security:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make --keep-going security
+      - name: Upload Trivy results
+        if: ${{ !cancelled() && hashFiles('reports/trivy.sarif') != '' && !github.event.pull_request.head.repo.fork }}
+        uses: github/codeql-action/upload-sarif@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          sarif_file: reports/trivy.sarif
+          category: trivy
+      - name: Upload Semgrep results
+        if: ${{ !cancelled() && hashFiles('reports/semgrep.sarif') != '' && !github.event.pull_request.head.repo.fork }}
+        uses: github/codeql-action/upload-sarif@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          sarif_file: reports/semgrep.sarif
+          category: semgrep
+      - name: Keep the SBOM
+        if: ${{ !cancelled() && hashFiles('reports/sbom.spdx.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: reports/sbom.spdx.json
