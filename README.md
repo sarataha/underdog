@@ -1,58 +1,112 @@
 # underdog
 
-A small open model, fine-tuned for one job, against a frontier model at that job.
+A self-hosted AI platform on one AMD MI300X: a small open model, fine-tuned for one job, served behind a gateway with a frontier model as fallback, deployed only from signed artifacts.
 
 **Job:** sort online-banking customer messages into 77 intents ([Banking77](https://huggingface.co/datasets/PolyAI/banking77)).
-**Hardware:** one AMD MI300X.
 
 ## Results
 
-Full test split, 3,080 messages.
+Full test split, 3,080 messages, 8 requests at a time.
 
 | Model | Accuracy | Cost / 1k requests | Latency p50 / p95 |
 |---|---|---|---|
 | Claude Sonnet 5.5, zero-shot | 84.71% | $2.11 | 0.88 s / 2.88 s |
-| Qwen3.5-4B + LoRA on vLLM | **93.73%** | **$0.020** | **0.27 s / 0.38 s** |
+| Qwen3.5-4B + LoRA, through the gateway | **93.83%** | **$0.023** | **0.33 s / 0.39 s** |
 
-- Self-hosted cost is GPU time at $1.99/hour, at 8 concurrent requests. At 128 it drops to $0.003 per 1k.
+- Self-hosted cost is GPU time at $1.99/hour. At 128 requests at a time it drops to $0.003 per 1k.
 - A dedicated GPU bills even when idle: below about 950 requests per hour, the API is cheaper.
+- The gateway adds about 50 ms per request.
 - Published reference: fine-tuned BERT 93.66%.
 
-## Quickstart
+## Architecture
+
+```mermaid
+flowchart LR
+  app[App] -->|API key| gw[LiteLLM gateway<br/>keys, budgets, spend]
+  gw --> vllm[vLLM<br/>Qwen3.5-4B + banking77 LoRA<br/>MI300X]
+  gw -.->|if the GPU model fails| claude[Claude Sonnet 5.5]
+  gw --- pg[(Postgres)]
+  prom[Prometheus] --> graf[Grafana]
+  prom -.-> vllm & gw & gpu[AMD GPU exporter]
+```
+
+```mermaid
+flowchart LR
+  push[Push to main] --> ci[CI: tests, Trivy, Semgrep,<br/>SBOM, policy tests]
+  ci --> oci[platform/ as OCI artifact<br/>on ghcr.io, signed keyless]
+  oci --> flux[Flux: verifies the signature,<br/>then applies]
+  flux --> k8s[k3s cluster]
+  kyv[Kyverno] -->|admission rules| k8s
+```
+
+| Layer | What runs | Notes |
+|---|---|---|
+| Cluster | k3s v1.37, AMD GPU device plugin | Only SSH is open; the Kubernetes API is reached through an SSH tunnel |
+| Serving | vLLM v0.35, one base model with task adapters loaded as LoRA modules | Adapters cost about 16% throughput against a merged model and let one GPU serve many tasks |
+| Gateway | LiteLLM v1.114 with Postgres | Per-app keys limited to named models and a budget; each request names a fallback model with its own prompt |
+| Monitoring | kube-prometheus-stack, AMD device-metrics-exporter | One dashboard: traffic, latency, cost per 1k requests, GPU activity, memory and power |
+| Delivery | Flux v2.10 | Helm charts run as HelmReleases with automatic rollback; secrets are encrypted in git with SOPS and age |
+| Policy | Kyverno v1.20 | No privileged pods (one documented exception), fixed image tags, requests and limits; Flux images must carry Flux's signature |
+
+## Supply chain
+
+- Every push runs Trivy (vulnerabilities, secrets, misconfigurations), Semgrep and Syft from images pinned by digest. Results go to GitHub code scanning; the SPDX SBOM is kept as a build artifact.
+- On `main`, CI pushes `platform/` to ghcr.io and signs it with Cosign using the workflow's OIDC identity: no signing key exists.
+- Flux deploys the artifact only if the signature belongs to this repository's `ci` workflow on `main`.
+- Actions are pinned to commit SHAs. The Flux deploy key is read-only.
+
+## Run
 
 ```sh
-uv sync
-uv run python -m underdog.data     # download Banking77, verify SHA-256
-uv run pytest
+make help       # list targets
+make check      # what CI runs: lint, tests, policy tests, security scans
+uv run python -m underdog.data    # download Banking77, verify SHA-256
 uv run python -m underdog.score --model anthropic/claude-sonnet-5-5   # needs ANTHROPIC_API_KEY
 ```
 
-## Train and serve (GPU machine)
+Classify one message through the gateway:
+
+```sh
+UNDERDOG_API_KEY=... uv run python -m underdog.classify "my card has not arrived"
+```
+
+## Rebuild the cluster
+
+1. Create a 1x MI300X droplet with the Unsloth Studio image on AMD Developer Cloud.
+2. Prepare it, install Kubernetes and the GitOps tools:
+   ```sh
+   ssh gpu 'bash -s' < gpu/bootstrap.sh
+   ssh gpu 'bash -s' < gpu/k3s.sh
+   ssh gpu 'bash -s' < gpu/tools.sh
+   ```
+3. Create the two secrets that never go into git: the age key in `flux-system/sops-age` and the Anthropic key in `gateway/anthropic`.
+4. Bootstrap Flux: `flux bootstrap git --url=ssh://git@github.com/sarataha/underdog --branch=main --path=clusters/underdog --private-key-file=<deploy key>`
+
+Flux then installs everything else from the signed artifact.
+
+## Train
+
+On the GPU machine (Unsloth): LoRA rank 16 on all linear layers, 3 epochs, batch 32, learning rate 2e-4, bf16. Takes 4.5 minutes.
 
 ```sh
 python gpu/train.py --epochs 3 --out outputs/run
-python gpu/merge.py outputs/run/adapter outputs/run/merged
-
-docker run -d --device /dev/kfd --device /dev/dri --group-add video --ipc=host --security-opt seccomp=unconfined \
-  -p 127.0.0.1:8000:8000 -v "$PWD/outputs/run/merged:/model:ro" \
-  vllm/vllm-openai-rocm:v0.35.0 --model /model --served-model-name underdog --max-model-len 512
 ```
 
-Score it through an SSH tunnel to port 8000:
+## Limits
 
-```sh
-uv run python -m underdog.score --model hosted_vllm/underdog \
-  --api-base http://localhost:8000/v1 --prompt short --temperature 0 --gpu-usd-per-hour 1.99
-```
-
-Training setup: LoRA rank 16 on all linear layers, 3 epochs, batch 32, learning rate 2e-4, bf16. Takes 4.5 minutes.
+- One node and one GPU: a model rollout takes the model down for 3 to 4 minutes; the gateway falls back to Claude meanwhile.
+- vLLM runs as root with a writable filesystem, because it compiles GPU kernels at runtime.
+- Qwen4 is the newest model family, but the latest stable vLLM (v0.35) cannot serve it yet.
+- The GPU machine is created by hand until the cloud account can issue API tokens for Terraform.
 
 ## Layout
 
 ```
-underdog/  data download and scoring
-gpu/       machine setup, training, adapter merge
-tests/     unit tests, run in CI
+underdog/   data download, scoring, gateway client
+gpu/        machine setup, training, adapter merge
+platform/   everything Flux deploys: gpu, serving, gateway, monitoring, policy
+clusters/   Flux entry point for the cluster
+tests/      unit tests and Kyverno policy tests
 ```
 
 ## Licence
