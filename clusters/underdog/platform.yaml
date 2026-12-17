@@ -104,3 +104,33 @@ spec:
     name: platform
   path: ./monitoring/config
   prune: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: policy-controllers
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: OCIRepository
+    name: platform
+  path: ./policy/controllers
+  prune: true
+  wait: true
+  timeout: 10m
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: policy-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: policy-controllers # provides the policy CRDs and webhooks
+  interval: 10m
+  sourceRef:
+    kind: OCIRepository
+    name: platform
+  path: ./policy/config
+  prune: true

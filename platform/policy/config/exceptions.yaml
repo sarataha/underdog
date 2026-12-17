@@ -1,0 +1,17 @@
+# The AMD GPU exporter reads GPU counters from the host and must run privileged.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: amd-gpu-exporter-privileged
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: disallow-privileged-containers
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: amd-gpu-exporter
+      # The pod carries the first label, its DaemonSet the second.
+      expression: >-
+        object.metadata.namespace == 'monitoring' &&
+        (object.metadata.?labels['app'].orValue('') == 'amd-gpu-exporter-amdgpu-metrics-exporter' ||
+         object.metadata.?labels['helm.toolkit.fluxcd.io/name'].orValue('') == 'amd-gpu-exporter')

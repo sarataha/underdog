@@ -1,0 +1,73 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: pod-rules
+policies:
+  - ../../platform/policy/config/pod-rules.yaml
+exceptions:
+  - ../../platform/policy/config/exceptions.yaml
+resources:
+  - resources.yaml
+values:
+  namespaces:
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: models
+        labels: { kubernetes.io/metadata.name: models }
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: gateway
+        labels: { kubernetes.io/metadata.name: gateway }
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: monitoring
+        labels: { kubernetes.io/metadata.name: monitoring }
+results:
+  - policy: disallow-privileged-containers
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [good, latest-tag]
+    result: pass
+  - policy: disallow-privileged-containers
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [privileged, privileged-init]
+    result: fail
+  - policy: disallow-privileged-containers
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [gpu-exporter]
+    result: skip
+  - policy: require-pinned-image-tags
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [good, digest-only]
+    result: pass
+  - policy: require-pinned-image-tags
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [latest-tag, no-tag]
+    result: fail
+  - policy: require-requests-and-memory-limits
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [good]
+    result: pass
+  - policy: require-requests-and-memory-limits
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [no-limits]
+    result: fail
+  - policy: disallow-privileged-containers
+    isValidatingPolicy: true
+    kind: DaemonSet
+    resources: [gpu-exporter-ds]
+    result: skip
+  - policy: disallow-privileged-containers
+    isValidatingPolicy: true
+    kind: DaemonSet
+    resources: [other-privileged-ds]
+    result: fail

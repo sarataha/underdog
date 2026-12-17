@@ -1,0 +1,36 @@
+# Flux applies everything else, so its own images must be the ones the Flux
+# project built: signed keyless by its GitHub workflows.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-flux-images
+spec:
+  validationActions: [Deny]
+  # If Kyverno itself is down, let Flux pods start, so Flux can repair it.
+  # A missing or wrong signature is still denied whenever Kyverno is up.
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [flux-system]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: ghcr.io/fluxcd/*
+  attestors:
+    - name: fluxcd
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: ^https://github\.com/fluxcd/.+$
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: images.containers.map(image, verifyImageSignatures(image, [attestors.fluxcd])).all(e, e > 0)
+      message: Flux images must be signed by the Flux project's GitHub workflows.

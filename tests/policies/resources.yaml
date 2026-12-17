@@ -1,0 +1,158 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good
+  namespace: models
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/example/app:1.2.3
+      resources:
+        requests: { cpu: 100m, memory: 128Mi }
+        limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: privileged
+  namespace: models
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/example/app:1.2.3
+      securityContext:
+        privileged: true
+      resources:
+        requests: { cpu: 100m, memory: 128Mi }
+        limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: privileged-init
+  namespace: models
+spec:
+  initContainers:
+    - name: init
+      image: busybox:1.36
+      securityContext:
+        privileged: true
+  containers:
+    - name: app
+      image: ghcr.io/example/app:1.2.3
+      resources:
+        requests: { cpu: 100m, memory: 128Mi }
+        limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gpu-exporter
+  namespace: monitoring
+  labels:
+    app: amd-gpu-exporter-amdgpu-metrics-exporter
+spec:
+  containers:
+    - name: exporter
+      image: docker.io/rocm/device-metrics-exporter:v1.5.4
+      securityContext:
+        privileged: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: latest-tag
+  namespace: models
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/example/app:latest
+      resources:
+        requests: { cpu: 100m, memory: 128Mi }
+        limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-tag
+  namespace: models
+spec:
+  containers:
+    - name: app
+      image: localhost:5000/example/app
+      resources:
+        requests: { cpu: 100m, memory: 128Mi }
+        limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: digest-only
+  namespace: models
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/example/app@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      resources:
+        requests: { cpu: 100m, memory: 128Mi }
+        limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-limits
+  namespace: gateway
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/example/app:1.2.3
+      resources:
+        requests: { cpu: 100m, memory: 128Mi }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-limits-elsewhere
+  namespace: monitoring
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/example/app:1.2.3
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: gpu-exporter-ds
+  namespace: monitoring
+  labels:
+    helm.toolkit.fluxcd.io/name: amd-gpu-exporter
+spec:
+  selector:
+    matchLabels: { app: x }
+  template:
+    metadata:
+      labels: { app: x }
+    spec:
+      containers:
+        - name: exporter
+          image: docker.io/rocm/device-metrics-exporter:v1.5.4
+          securityContext:
+            privileged: true
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: other-privileged-ds
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels: { app: y }
+  template:
+    metadata:
+      labels: { app: y }
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/example/app:1.2.3
+          securityContext:
+            privileged: true
