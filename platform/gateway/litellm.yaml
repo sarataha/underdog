@@ -63,7 +63,7 @@ spec:
             - name: ANTHROPIC_API_KEY
               valueFrom:
                 secretKeyRef:
-                  name: litellm-secrets
+                  name: anthropic # created by hand, never stored in git
                   key: ANTHROPIC_API_KEY
             - name: POSTGRES_PASSWORD
               valueFrom:
