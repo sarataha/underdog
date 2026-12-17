@@ -10,6 +10,10 @@ systemctl disable --now unsloth-tunnel.service unsloth-studio.service
 ufw --force delete allow 80/tcp || true
 ufw --force delete allow 443 || true
 
+# The image also runs an older AMD GPU exporter on the host; the cluster runs
+# the current one instead (platform/monitoring/amd-gpu-exporter.yaml).
+systemctl disable --now amd-metrics-exporter.service gpuagent.service || true
+
 # ROCm paths the Unsloth venv expects, for every login shell.
 cat > /etc/profile.d/underdog.sh <<'EOF'
 export ROCM_PATH=/opt/rocm/core-7.14

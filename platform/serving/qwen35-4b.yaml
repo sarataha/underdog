@@ -78,6 +78,8 @@ kind: Service
 metadata:
   name: qwen35-4b
   namespace: models
+  labels:
+    monitoring: vllm
 spec:
   selector:
     app: qwen35-4b

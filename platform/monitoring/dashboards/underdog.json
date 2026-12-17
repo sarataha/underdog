@@ -1,0 +1,86 @@
+{
+  "uid": "underdog",
+  "title": "underdog: self-hosted model platform",
+  "schemaVersion": 41,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "type": "timeseries", "title": "Requests per second, by model",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" } },
+      "targets": [{ "expr": "sum by (model_name) (rate(vllm:e2e_request_latency_seconds_count[1m]))", "legendFormat": "{{model_name}}" }]
+    },
+    {
+      "type": "timeseries", "title": "Request latency p50 / p95",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket[5m])))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket[5m])))", "legendFormat": "p95" }
+      ]
+    },
+    {
+      "type": "stat", "title": "Self-hosted cost per 1k requests (GPU $1.99/h at current load)",
+      "description": "The GPU bills by the hour whether busy or idle, so cost per request falls as traffic rises.",
+      "gridPos": { "x": 0, "y": 8, "w": 8, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "currencyUSD", "decimals": 4 } },
+      "targets": [{ "expr": "1.99 / 3600 / clamp_min(sum(rate(vllm:e2e_request_latency_seconds_count[5m])), 0.001) * 1000" }]
+    },
+    {
+      "type": "stat", "title": "Claude cost per 1k requests (measured)",
+      "gridPos": { "x": 8, "y": 8, "w": 8, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "currencyUSD", "decimals": 2 } },
+      "targets": [{ "expr": "vector(2.11)" }]
+    },
+    {
+      "type": "stat", "title": "Requests queued / running",
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(vllm:num_requests_waiting)", "legendFormat": "queued" },
+        { "expr": "sum(vllm:num_requests_running)", "legendFormat": "running" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "GPU activity",
+      "gridPos": { "x": 0, "y": 14, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percent", "max": 100, "min": 0 } },
+      "targets": [{ "expr": "amd_gpu_gfx_activity", "legendFormat": "GPU {{gpu_id}}" }]
+    },
+    {
+      "type": "timeseries", "title": "GPU memory used",
+      "description": "vLLM reserves most of the GPU memory for its KV cache at start.",
+      "gridPos": { "x": 8, "y": 14, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percent", "max": 100, "min": 0 } },
+      "targets": [{ "expr": "100 * amd_gpu_used_vram / amd_gpu_total_vram", "legendFormat": "GPU {{gpu_id}}" }]
+    },
+    {
+      "type": "timeseries", "title": "GPU power",
+      "gridPos": { "x": 16, "y": 14, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "watt" } },
+      "targets": [{ "expr": "amd_gpu_package_power", "legendFormat": "GPU {{gpu_id}}" }]
+    },
+    {
+      "type": "timeseries", "title": "Gateway chat requests, by status",
+      "gridPos": { "x": 0, "y": 22, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" } },
+      "targets": [{ "expr": "sum by (status_code) (rate(litellm_proxy_total_requests_metric_total{route=\"/v1/chat/completions\"}[5m]))", "legendFormat": "{{status_code}}" }]
+    },
+    {
+      "type": "timeseries", "title": "Gateway failed requests",
+      "gridPos": { "x": 12, "y": 22, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" } },
+      "targets": [{ "expr": "sum by (exception_class) (rate(litellm_proxy_failed_requests_metric_total[5m]))", "legendFormat": "{{exception_class}}" }]
+    }
+  ]
+}
