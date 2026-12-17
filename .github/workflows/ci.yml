@@ -48,3 +48,57 @@ jobs:
         with:
           name: sbom
           path: reports/sbom.spdx.json
+
+  # Package platform/ as an OCI artifact and sign it keyless. The cluster
+  # deploys only artifacts signed by this workflow on main.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, security]
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: publish-main
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+      id-token: write # keyless signing with the GitHub OIDC token
+    env:
+      ARTIFACT: ghcr.io/${{ github.repository }}-platform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: fluxcd/flux2/action@efb8df68d7ecc2ad693d86f8472d27f6b65236ac # v2.10.2
+        with:
+          version: 2.10.2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Push the platform artifact
+        id: push
+        run: |
+          digest=$(flux push artifact "oci://$ARTIFACT:sha-${GITHUB_SHA::7}" \
+            --path=./platform \
+            --source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --revision="main@sha1:$GITHUB_SHA" \
+            --reproducible \
+            --output json | jq -er .digest)
+          [[ "$digest" == sha256:* ]] || { echo "unexpected digest: $digest"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Sign it
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$ARTIFACT@$DIGEST"
+      # A slower run for an older commit must not move main backwards.
+      - name: Move the main tag to it
+        run: |
+          tip=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo "main moved on to $tip; leaving the main tag to that run"
+            exit 0
+          fi
+          flux tag artifact "oci://$ARTIFACT:sha-${GITHUB_SHA::7}" --tag main

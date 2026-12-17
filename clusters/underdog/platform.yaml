@@ -1,4 +1,22 @@
-# What Flux deploys from this repo, and in which order.
+# What Flux deploys, and in which order. The platform comes from an OCI
+# artifact that CI signs; Flux rejects it unless the signature belongs to
+# this repository's ci workflow on main.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: platform
+  namespace: flux-system
+spec:
+  url: oci://ghcr.io/sarataha/underdog-platform
+  ref:
+    tag: main
+  interval: 1m
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: ^https://token\.actions\.githubusercontent\.com$
+        subject: ^https://github\.com/sarataha/underdog/\.github/workflows/ci\.yml@refs/heads/main$
+---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -7,9 +25,9 @@ metadata:
 spec:
   interval: 10m
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-  path: ./platform/gpu
+    kind: OCIRepository
+    name: platform
+  path: ./gpu
   prune: true
   wait: true
 ---
@@ -21,9 +39,9 @@ metadata:
 spec:
   interval: 10m
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-  path: ./platform/monitoring/controllers
+    kind: OCIRepository
+    name: platform
+  path: ./monitoring/controllers
   prune: true
   wait: true
   timeout: 15m
@@ -42,9 +60,9 @@ spec:
     - name: gpu
   interval: 10m
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-  path: ./platform/serving
+    kind: OCIRepository
+    name: platform
+  path: ./serving
   prune: true
   wait: true
   timeout: 20m # first start downloads the model weights
@@ -59,9 +77,9 @@ spec:
     - name: serving
   interval: 10m
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-  path: ./platform/gateway
+    kind: OCIRepository
+    name: platform
+  path: ./gateway
   prune: true
   wait: true
   timeout: 10m
@@ -82,7 +100,7 @@ spec:
     - name: gateway
   interval: 10m
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-  path: ./platform/monitoring/config
+    kind: OCIRepository
+    name: platform
+  path: ./monitoring/config
   prune: true
