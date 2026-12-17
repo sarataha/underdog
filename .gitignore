@@ -1,0 +1,5 @@
+data/*.parquet
+results/
+.venv/
+__pycache__/
+outputs/
