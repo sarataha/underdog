@@ -22,12 +22,23 @@ data:
           # Sonnet 5.5 accepts only its default temperature.
           additional_drop_params: ["temperature"]
 
+    # Redis shares rate limits, key budgets and router state between the replicas.
+    # The password comes from the REDIS_PASSWORD environment variable.
     router_settings:
       num_retries: 1
       timeout: 30
+      redis_host: os.environ/REDIS_HOST
+      redis_port: os.environ/REDIS_PORT
 
     litellm_settings:
       callbacks: ["prometheus"]
+      cache: true
+      cache_params:
+        type: redis
+        host: os.environ/REDIS_HOST
+        port: os.environ/REDIS_PORT
+        mode: default_off # responses are cached only when a request asks for it
+        ttl: 3600
 
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY
@@ -41,7 +52,7 @@ metadata:
   labels:
     app: litellm
 spec:
-  replicas: 1
+  # Replica count is set by the HorizontalPodAutoscaler below.
   selector:
     matchLabels:
       app: litellm
@@ -59,7 +70,7 @@ spec:
       containers:
         - name: litellm
           image: ghcr.io/berriai/litellm:v1.114.0
-          args: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]
+          args: ["--config", "/etc/litellm/config.yaml", "--port", "4000", "--num_workers", "1"]
           env:
             - name: LITELLM_MASTER_KEY
               valueFrom:
@@ -80,15 +91,26 @@ spec:
               value: postgresql://litellm:$(POSTGRES_PASSWORD)@postgres.gateway.svc.cluster.local:5432/litellm
             - name: LITELLM_MIGRATION_DIR
               value: /tmp/litellm-migrations
+            - name: REDIS_HOST
+              value: redis.gateway.svc.cluster.local
+            - name: REDIS_PORT
+              value: "6379"
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis
+                  key: REDIS_PASSWORD
           ports:
             - name: http
               containerPort: 4000
+          # One worker per pod uses about one core; the CPU limit keeps the gateway off vLLM's cores.
           resources:
             requests:
-              cpu: 250m
-              memory: 1Gi
+              cpu: "1"
+              memory: 4Gi
             limits:
-              memory: 2Gi
+              cpu: "1"
+              memory: 4Gi
           startupProbe:
             httpGet:
               path: /health/liveliness
@@ -143,3 +165,25 @@ spec:
     - name: http
       port: 4000
       targetPort: http
+---
+# One pod tops out at about 44 requests per second (README, Capacity), so pods follow CPU.
+# 12 pods leave the node's other cores to vLLM, whose engine thread uses a full core.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: litellm
+  namespace: gateway
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: litellm
+  minReplicas: 2
+  maxReplicas: 12
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

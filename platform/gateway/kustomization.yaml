@@ -4,5 +4,7 @@ resources:
   - namespace.yaml
   - litellm-secrets.sops.yaml
   - litellm-metrics-key.sops.yaml
+  - redis-secret.sops.yaml
   - postgres.yaml
+  - redis.yaml
   - litellm.yaml

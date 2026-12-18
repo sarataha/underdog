@@ -24,6 +24,8 @@ spec:
       containers:
         - name: postgres
           image: postgres:19.0
+          # Room for one connection pool per gateway pod at its maximum replica count.
+          args: ["-c", "max_connections=200"]
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
@@ -44,12 +46,13 @@ spec:
           ports:
             - name: postgres
               containerPort: 5432
+          # Each gateway replica holds its own connection pool, so memory grows with replicas.
           resources:
             requests:
               cpu: 100m
-              memory: 128Mi
-            limits:
               memory: 512Mi
+            limits:
+              memory: 2Gi
           readinessProbe:
             exec:
               command: ["pg_isready", "-U", "litellm", "-d", "litellm"]
