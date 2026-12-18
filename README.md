@@ -13,10 +13,25 @@ Full test split, 3,080 messages, 8 requests at a time.
 | Claude Sonnet 5.5, zero-shot | 84.71% | $2.11 | 0.88 s / 2.88 s |
 | Qwen3.5-4B + LoRA, through the gateway | **93.83%** | **$0.023** | **0.33 s / 0.39 s** |
 
-- Self-hosted cost is GPU time at $1.99/hour. At 128 requests at a time it drops to $0.003 per 1k.
+- Self-hosted cost is GPU time at $1.99/hour. At full load it drops to about $0.002 per 1k (see Capacity).
 - A dedicated GPU bills even when idle: below about 950 requests per hour, the API is cheaper.
-- The gateway adds about 50 ms per request.
+- Inside the cluster the gateway adds 5 to 10 ms per request.
 - Published reference: fine-tuned BERT 93.66%.
+
+## Capacity
+
+Load test from inside the cluster with `vllm bench serve`, every test message (`experiments/loadtest/`).
+
+| Path | Peak requests/s | p95 at peak | GPU cost / 1k at peak |
+|---|---|---|---|
+| vLLM direct | ~450 | 1.7 s | $0.0012 |
+| Gateway, 1 pod | 44 | 0.37 s | $0.013 |
+| Gateway, 4 pods | ~157 | 1.6 s | $0.0035 |
+| Gateway, 8 pods | ~255 | 1.2 s | $0.0022 |
+
+- One LiteLLM worker is CPU-bound at about 44 requests/s, so the gateway saturates before the GPU. Pods run one worker each and scale on CPU, 2 to 12.
+- Pods share rate limits and key budgets through Redis, and Postgres is sized for one connection pool per pod.
+- Each pod is capped at 1 CPU, which cost no throughput and leaves cores for vLLM.
 
 ## Architecture
 
@@ -26,6 +41,7 @@ flowchart LR
   gw --> vllm[vLLM<br/>Qwen3.5-4B + banking77 LoRA<br/>MI300X]
   gw -.->|if the GPU model fails| claude[Claude Sonnet 5.5]
   gw --- pg[(Postgres)]
+  gw --- redis[(Redis)]
   prom[Prometheus] --> graf[Grafana]
   prom -.-> vllm & gw & gpu[AMD GPU exporter]
 ```
@@ -43,7 +59,7 @@ flowchart LR
 |---|---|---|
 | Cluster | k3s v1.37, AMD GPU device plugin | Only SSH is open; the Kubernetes API is reached through an SSH tunnel |
 | Serving | vLLM v0.35, one base model with task adapters loaded as LoRA modules | Adapters arrive as signed images mounted read-only (image volumes). They cost about 16% throughput against a merged model and let one GPU serve many tasks. Only the gateway and Prometheus can reach vLLM (NetworkPolicy). |
-| Gateway | LiteLLM v1.114 with Postgres | Per-app keys limited to named models and a budget; each request names a fallback model with its own prompt |
+| Gateway | LiteLLM v1.114 with Postgres and Redis, 2 to 12 pods | Per-app keys limited to named models and a budget; each request names a fallback model with its own prompt. Pods scale on CPU and share limits through Redis. |
 | Monitoring | kube-prometheus-stack, AMD device-metrics-exporter | One dashboard: traffic, latency, cost per 1k requests, GPU activity, memory and power |
 | Delivery | Flux v2.10 | Helm charts run as HelmReleases with automatic rollback; secrets are encrypted in git with SOPS and age |
 | Policy | Kyverno v1.20 | No privileged pods (one documented exception), fixed image tags, requests and limits; Flux images and adapter images must carry the right signature |
@@ -105,12 +121,13 @@ To ship a new adapter: commit its hashes to `adapters/<name>/SHA256SUMS`, publis
 ## Layout
 
 ```
-underdog/   data download, scoring, gateway client
-gpu/        machine setup, training, adapter merge
-adapters/   adapter image definition and expected hashes
-platform/   everything Flux deploys: gpu, serving, gateway, monitoring, policy
-clusters/   Flux entry point for the cluster
-tests/      unit tests and Kyverno policy tests
+underdog/     data download, scoring, gateway client
+gpu/          machine setup, training, adapter merge
+adapters/     adapter image definition and expected hashes
+platform/     everything Flux deploys: gpu, serving, gateway, monitoring, policy
+clusters/     Flux entry point for the cluster
+tests/        unit tests and Kyverno policy tests
+experiments/  measurements run by hand, such as the load test
 ```
 
 ## Licence
