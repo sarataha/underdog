@@ -1,0 +1,81 @@
+# Prometheus scrapes LiteLLM with a key kept in git (encrypted), but LiteLLM
+# stores keys in Postgres. This Job makes sure that key works: after a rebuild,
+# a lost database or a key rotation it registers the key from git again.
+# Finished Jobs are removed, so Flux runs it again on each reconcile.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: register-metrics-key
+  namespace: gateway
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled # recreate the Job when it changes
+spec:
+  ttlSecondsAfterFinished: 300
+  activeDeadlineSeconds: 600
+  backoffLimit: 5
+  template:
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: register
+          image: curlimages/curl:8.24.0
+          env:
+            - name: URL
+              value: http://litellm.gateway.svc.cluster.local:4000
+            - name: MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-secrets
+                  key: LITELLM_MASTER_KEY
+            - name: METRICS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-metrics-key
+                  key: key
+          command:
+            - sh
+            - -ec
+            - |
+              for i in $(seq 60); do
+                curl -sf --max-time 5 "$URL/health/readiness" >/dev/null && break
+                [ "$i" = 60 ] && { echo "LiteLLM not ready"; exit 1; }
+                sleep 5
+              done
+              # The key is checked by using it, so it never appears in a URL or a log.
+              code=$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -L \
+                -H "Authorization: Bearer $METRICS_KEY" "$URL/metrics/")
+              if [ "$code" = 200 ]; then echo "metrics key works"; exit 0; fi
+              # Remove the key from git if it exists in a broken state (blocked,
+              # expired, over budget) and whatever key holds the alias, then
+              # register the key from git. The deletes fail when nothing matches.
+              for body in "{\"keys\": [\"$METRICS_KEY\"]}" '{"key_aliases": ["prometheus"]}'; do
+                curl -s --max-time 10 -o /dev/null -X POST "$URL/key/delete" \
+                  -H "Authorization: Bearer $MASTER_KEY" -H "Content-Type: application/json" \
+                  -d "$body" || true
+              done
+              # A successful response contains the key, so only errors are printed, masked.
+              resp=$(curl -sS --max-time 10 -w '\n%{http_code}' -X POST "$URL/key/generate" \
+                -H "Authorization: Bearer $MASTER_KEY" -H "Content-Type: application/json" \
+                -d "{\"key\": \"$METRICS_KEY\", \"key_alias\": \"prometheus\", \"allowed_routes\": [\"/metrics\", \"/metrics/\"]}")
+              code=$(echo "$resp" | tail -n1)
+              if [ "$code" != 200 ]; then
+                echo "registering failed ($code): $(echo "$resp" | sed '$d' | sed 's/sk-[A-Za-z0-9_-]*/sk-***/g')"
+                exit 1
+              fi
+              echo "metrics key registered"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

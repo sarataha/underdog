@@ -89,6 +89,23 @@ spec:
     secretRef:
       name: sops-age
 ---
+# Side tasks for the gateway. Kept apart, without wait, so a failing task
+# cannot mark the gateway unhealthy or hold up monitoring changes.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: gateway-jobs
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: gateway
+  interval: 10m
+  sourceRef:
+    kind: OCIRepository
+    name: platform
+  path: ./gateway/jobs
+  prune: true
+---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
