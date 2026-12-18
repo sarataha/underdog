@@ -16,6 +16,8 @@
 - Zero-shot, the 27B model scores below Claude (84.71%) and well below the [fine-tuned 4B model](../fine-tuning/) (93.83%).
 - FP8 kept accuracy and freed memory but was slower at every load: vLLM v0.35 has no tuned FP8 kernel config for this model on the MI300X.
 
+Raw output is in [`results/`](results/): the load test per user count, the accuracy summaries, and every scored answer (`zcat answers-bf16.jsonl.gz`).
+
 ## Rerun
 
 Suspend Flux's `flux-system` and `serving` Kustomizations and scale `models/qwen35-4b` to 0 first, then:

@@ -1,5 +1,5 @@
 data/*.parquet
-results/
+/results/
 .venv/
 __pycache__/
 outputs/
