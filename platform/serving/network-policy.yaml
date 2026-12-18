@@ -1,0 +1,28 @@
+# vLLM has no authentication of its own: only the gateway, which checks keys
+# and budgets, may call it, and only Prometheus may scrape its metrics.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: qwen35-4b-ingress
+  namespace: models
+spec:
+  podSelector:
+    matchLabels:
+      app: qwen35-4b
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway
+          podSelector:
+            matchLabels:
+              app: litellm
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: http
