@@ -12,6 +12,7 @@ A self-hosted AI platform on one AMD MI300X, and the experiments run on it. The 
 | [Training on Claude's labels](experiments/distillation/) | With no human labels, how good is a model trained on Claude's? | 84.81%: it matches Claude, mistakes included |
 | [Load test](experiments/loadtest/) | How much traffic does one GPU take? | vLLM ~600 requests/s; the gateway 44 per pod, so it now scales out |
 | [Why not a bigger model](experiments/large-model/) | Would a 27B model do the job without tuning, and does FP8 help? | 77.14% zero-shot; FP8 same accuracy, less memory, slower |
+| [Tuning FP8 kernels](experiments/fp8-tuning/) | How much of FP8's slowdown is untuned kernels? | Most of it: tuned FP8 within ~2% of BF16 at high load |
 
 Each experiment has its own folder with the question, setup, results and how to rerun it.
 
