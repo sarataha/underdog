@@ -2,7 +2,7 @@
 
 **Question:** would a larger general model do the job without fine-tuning, and does FP8 make it cheaper to serve?
 
-**Setup:** Qwen3.8-27B in place of the production model on the same GPU, once in BF16 and once from Qwen's FP8 checkpoint. Banking77 zero-shot with the same prompt Claude gets, and a chat-shaped load of 512 tokens in and 256 out at 1 to 256 users.
+**Setup:** Qwen3.8-27B in place of the production model on the same GPU, once in BF16 and once from Qwen's FP8 checkpoint. Banking77 zero-shot with the same prompt Claude gets, and a chat-shaped load of 512 tokens in and 256 out at 1 to 256 users. vLLM ran on its defaults, which leave AMD's optimized kernels (`VLLM_ROCM_USE_AITER`) off; AMD's guide recommends turning them on, so speeds on that setup will differ.
 
 ## Results
 
@@ -14,7 +14,7 @@
 | Tokens/s, 1 user / 256 users | 63 / 2,004 | 33 / 1,779 |
 
 - Zero-shot, the 27B model scores below Claude (84.71%) and well below the [fine-tuned 4B model](../fine-tuning/) (93.83%).
-- FP8 kept accuracy and freed memory but was slower at every load: vLLM v0.35 has no tuned FP8 kernel config for this model on the MI300X.
+- FP8 kept accuracy and freed memory but was slower at every load on this setup: vLLM v0.35's default FP8 kernels have no tuned config for this model on the MI300X. FP8 speed depends on the kernels the serving stack has for the GPU it runs on, so measure it there.
 
 Raw output is in [`results/`](results/): the load test per user count, the accuracy summaries, and every scored answer (`zcat answers-bf16.jsonl.gz`).
 

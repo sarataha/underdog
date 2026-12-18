@@ -2,7 +2,7 @@
 
 **Question:** how much of FP8's slowdown in the [larger model experiment](../large-model/) comes from vLLM having no tuned kernel settings for this model on this GPU?
 
-**Setup:** vLLM v0.35 logged "Using default W8A8 Block FP8 kernel config" for five weight shapes of Qwen3.8-27B-FP8. vLLM's tuner (`benchmarks/kernels/benchmark_w8a8_block_fp8.py`) searches 1,280 kernel settings per shape and batch size and writes the fastest as JSON. `tune.patch` points it at this model's five shapes at one GPU, and makes it use the platform's FP8 type: the script hard-codes `float8_e4m3fn`, while the MI300X runs `float8_e4m3fnuz`, and the hard-coded type runs 8 to 12 times slower there.
+**Setup:** vLLM v0.35 logged "Using default W8A8 Block FP8 kernel config" for five weight shapes of Qwen3.8-27B-FP8. vLLM's tuner (`benchmarks/kernels/benchmark_w8a8_block_fp8.py`) searches 1,280 kernel settings per shape and batch size and writes the fastest as JSON. `tune.patch` points it at this model's five shapes at one GPU, and makes it use the platform's FP8 type: the script hard-codes `float8_e4m3fn`, while the MI300X runs `float8_e4m3fnuz`, and the hard-coded type runs 8 to 12 times slower there. These configs are used by vLLM's default FP8 path. With AMD's recommended `VLLM_ROCM_USE_AITER=1`, vLLM uses AMD's own FP8 kernels instead and these configs do not apply.
 
 ## Results
 
