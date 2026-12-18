@@ -1,0 +1,67 @@
+# LoRA adapters reach vLLM as image volumes. They must be the images that this
+# repository's adapter workflow built and signed from a release tag.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-adapter-images
+spec:
+  validationActions: [Deny]
+  # Signature checks call the registry and Rekor; allow the documented maximum.
+  webhookConfiguration:
+    timeoutSeconds: 30
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [models]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  images:
+    - name: volumes
+      expression: >-
+        object.spec.?volumes.orValue([]).filter(v, has(v.image)).map(v, v.image.?reference.orValue(''))
+  matchImageReferences:
+    - glob: ghcr.io/sarataha/underdog-adapter-*
+  attestors:
+    - name: adapterWorkflow
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: ^https://github\.com/sarataha/underdog/\.github/workflows/adapter\.yml@refs/tags/adapter-.+$
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: >-
+        images.volumes.filter(i, i.startsWith('ghcr.io/sarataha/underdog-adapter-'))
+          .map(i, verifyImageSignatures(i, [attestors.adapterWorkflow])).all(e, e > 0)
+      message: Adapter images must be signed by this repository's adapter workflow.
+---
+# The signature check above only sees images under the adapter name, so any
+# other image volume in models is refused here.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-model-image-volumes
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [models]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.?volumes.orValue([]).filter(v, has(v.image)).all(v,
+          v.image.?reference.orValue('').startsWith('ghcr.io/sarataha/underdog-adapter-'))
+      message: Image volumes in models may only be this repository's adapter images.

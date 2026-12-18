@@ -37,7 +37,7 @@ spec:
             - --enable-lora
             - --max-lora-rank=16
             - --lora-modules
-            - banking77=/cache/adapters/banking77
+            - banking77=/adapters/banking77
           ports:
             - name: http
               containerPort: 8000
@@ -67,6 +67,8 @@ spec:
               mountPath: /cache
             - name: shm
               mountPath: /dev/shm
+            - name: adapter-banking77
+              mountPath: /adapters/banking77
       volumes:
         - name: cache
           hostPath:
@@ -76,6 +78,11 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 16Gi
+        # Built and signed by the adapter workflow from release adapter-banking77-v1.
+        - name: adapter-banking77
+          image:
+            reference: ghcr.io/sarataha/underdog-adapter-banking77@sha256:943070d813c4c0c8c185dc7118a98c86ed99694f441935acbcda3bcf87ac85cf
+            pullPolicy: IfNotPresent
 ---
 apiVersion: v1
 kind: Service

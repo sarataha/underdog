@@ -4,3 +4,4 @@ resources:
   - pod-rules.yaml
   - exceptions.yaml
   - verify-flux-images.yaml
+  - verify-adapter-images.yaml

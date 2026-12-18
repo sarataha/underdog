@@ -58,6 +58,7 @@ metadata:
 spec:
   dependsOn:
     - name: gpu
+    - name: policy-config # the adapter signature check must exist before vLLM starts
   interval: 10m
   sourceRef:
     kind: OCIRepository
@@ -134,3 +135,4 @@ spec:
     name: platform
   path: ./policy/config
   prune: true
+  wait: true

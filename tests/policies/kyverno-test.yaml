@@ -4,6 +4,7 @@ metadata:
   name: pod-rules
 policies:
   - ../../platform/policy/config/pod-rules.yaml
+  - ../../platform/policy/config/verify-adapter-images.yaml
 exceptions:
   - ../../platform/policy/config/exceptions.yaml
 resources:
@@ -71,3 +72,23 @@ results:
     kind: DaemonSet
     resources: [other-privileged-ds]
     result: fail
+  - policy: require-pinned-image-tags
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [volume-digest]
+    result: pass
+  - policy: require-pinned-image-tags
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [volume-latest]
+    result: fail
+  - policy: restrict-model-image-volumes
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [volume-digest]
+    result: fail
+  - policy: restrict-model-image-volumes
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [volume-adapter]
+    result: pass

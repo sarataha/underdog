@@ -49,17 +49,18 @@ spec:
         # kubectl debug adds containers through this subresource.
         resources: [pods, pods/ephemeralcontainers]
   variables:
-    - name: containers
+    # Container images and images mounted as volumes.
+    - name: images
       expression: >-
-        object.spec.containers +
-        object.spec.?initContainers.orValue([]) +
-        object.spec.?ephemeralContainers.orValue([])
+        (object.spec.containers +
+         object.spec.?initContainers.orValue([]) +
+         object.spec.?ephemeralContainers.orValue([])).map(c, c.image) +
+        object.spec.?volumes.orValue([]).filter(v, has(v.image)).map(v, v.image.?reference.orValue(''))
   validations:
     - expression: >-
-        variables.containers.all(c,
-          c.image.contains('@sha256:') ||
-          (c.image.substring(c.image.lastIndexOf('/') + 1).contains(':') &&
-           !c.image.endsWith(':latest')))
+        variables.images.all(i,
+          i.contains('@sha256:') ||
+          (i.substring(i.lastIndexOf('/') + 1).contains(':') && !i.endsWith(':latest')))
       message: Images must use a fixed tag or digest, not latest or no tag.
 ---
 apiVersion: policies.kyverno.io/v1
