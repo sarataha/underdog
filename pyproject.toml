@@ -6,6 +6,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic==2.22.0",
     "litellm==1.114.0",
     "pyarrow==26.0.1",
 ]

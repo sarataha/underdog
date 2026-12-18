@@ -35,12 +35,21 @@ def render(tokenizer, msgs: list[dict], add_generation_prompt: bool) -> str:
     )
 
 
-def splits(val_fraction: float, seed: int) -> tuple[list[dict], list[dict], list[dict]]:
+def splits(
+    val_fraction: float, seed: int, labels_file: str | None = None
+) -> tuple[list[dict], list[dict], list[dict]]:
     train = pq.read_table(ROOT / "data" / "banking77-train.parquet").to_pylist()
     test = pq.read_table(ROOT / "data" / "banking77-test.parquet").to_pylist()
+    for i, row in enumerate(train):
+        row["i"] = i
     random.Random(seed).shuffle(train)
     n_val = int(len(train) * val_fraction)
-    return train[n_val:], train[:n_val], test
+    train_rows = train[n_val:]
+    if labels_file:
+        # Replace the human training labels with another labeller's; rows it skipped are dropped.
+        replaced = {r["i"]: r["label"] for r in map(json.loads, Path(labels_file).read_text().splitlines())}
+        train_rows = [{**r, "label": replaced[r["i"]]} for r in train_rows if r["i"] in replaced]
+    return train_rows, train[:n_val], test
 
 
 @torch.no_grad()
@@ -77,9 +86,10 @@ def main() -> None:
     p.add_argument("--out", default="outputs/run")
     p.add_argument("--seed", type=int, default=3407)
     p.add_argument("--eval-only", help="path to a saved adapter; skip training and only score it")
+    p.add_argument("--labels", help="JSONL of training labels to use instead of the human ones")
     args = p.parse_args()
 
-    train_rows, val_rows, test_rows = splits(val_fraction=0.1, seed=args.seed)
+    train_rows, val_rows, test_rows = splits(val_fraction=0.1, seed=args.seed, labels_file=args.labels)
 
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=args.eval_only or args.model, max_seq_length=256, load_in_4bit=False, load_in_16bit=True
