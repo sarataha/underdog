@@ -42,17 +42,18 @@ flowchart LR
 | Layer | What runs | Notes |
 |---|---|---|
 | Cluster | k3s v1.37, AMD GPU device plugin | Only SSH is open; the Kubernetes API is reached through an SSH tunnel |
-| Serving | vLLM v0.35, one base model with task adapters loaded as LoRA modules | Adapters cost about 16% throughput against a merged model and let one GPU serve many tasks |
+| Serving | vLLM v0.35, one base model with task adapters loaded as LoRA modules | Adapters arrive as signed images mounted read-only (image volumes). They cost about 16% throughput against a merged model and let one GPU serve many tasks. Only the gateway and Prometheus can reach vLLM (NetworkPolicy). |
 | Gateway | LiteLLM v1.114 with Postgres | Per-app keys limited to named models and a budget; each request names a fallback model with its own prompt |
 | Monitoring | kube-prometheus-stack, AMD device-metrics-exporter | One dashboard: traffic, latency, cost per 1k requests, GPU activity, memory and power |
 | Delivery | Flux v2.10 | Helm charts run as HelmReleases with automatic rollback; secrets are encrypted in git with SOPS and age |
-| Policy | Kyverno v1.20 | No privileged pods (one documented exception), fixed image tags, requests and limits; Flux images must carry Flux's signature |
+| Policy | Kyverno v1.20 | No privileged pods (one documented exception), fixed image tags, requests and limits; Flux images and adapter images must carry the right signature |
 
 ## Supply chain
 
 - Every push runs Trivy (vulnerabilities, secrets, misconfigurations), Semgrep and Syft from images pinned by digest. Results go to GitHub code scanning; the SPDX SBOM is kept as a build artifact.
 - On `main`, CI pushes `platform/` to ghcr.io and signs it with Cosign using the workflow's OIDC identity: no signing key exists.
 - Flux deploys the artifact only if the signature belongs to this repository's `ci` workflow on `main`.
+- Adapters are built from a release whose files must match the hashes in `adapters/<name>/SHA256SUMS`, then signed by the `adapter` workflow. Kyverno rejects any adapter image without that signature.
 - Actions are pinned to commit SHAs. The Flux deploy key is read-only.
 
 ## Run
@@ -80,9 +81,9 @@ UNDERDOG_API_KEY=... uv run python -m underdog.classify "my card has not arrived
    ssh gpu 'bash -s' < gpu/tools.sh
    ```
 3. Create the two secrets that never go into git: the age key in `flux-system/sops-age` and the Anthropic key in `gateway/anthropic`.
-4. Bootstrap Flux: `flux bootstrap git --url=ssh://git@github.com/sarataha/underdog --branch=main --path=clusters/underdog --private-key-file=<deploy key>`
+4. Add a read-only deploy key to the repository, then bootstrap Flux: `flux bootstrap git --url=ssh://git@github.com/sarataha/underdog --branch=main --path=clusters/underdog --private-key-file=<deploy key>`
 
-Flux then installs everything else from the signed artifact.
+Flux then installs everything else from the signed artifact, including the adapter.
 
 ## Train
 
@@ -91,6 +92,8 @@ On the GPU machine (Unsloth): LoRA rank 16 on all linear layers, 3 epochs, batch
 ```sh
 python gpu/train.py --epochs 3 --out outputs/run
 ```
+
+To ship a new adapter: commit its hashes to `adapters/<name>/SHA256SUMS`, publish a release tagged `adapter-<name>-v<n>` with `adapter_config.json` and `adapter_model.safetensors`, then pin the signed image's digest in `platform/serving/`.
 
 ## Limits
 
@@ -104,6 +107,7 @@ python gpu/train.py --epochs 3 --out outputs/run
 ```
 underdog/   data download, scoring, gateway client
 gpu/        machine setup, training, adapter merge
+adapters/   adapter image definition and expected hashes
 platform/   everything Flux deploys: gpu, serving, gateway, monitoring, policy
 clusters/   Flux entry point for the cluster
 tests/      unit tests and Kyverno policy tests
