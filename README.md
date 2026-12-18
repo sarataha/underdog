@@ -108,6 +108,7 @@ platform/     everything Flux deploys: gpu, serving, gateway, monitoring, policy
 clusters/     Flux entry point for the cluster
 tests/        unit tests and Kyverno policy tests
 experiments/  one folder per experiment, each with its own README
+docs/         lessons learned running it
 ```
 
 ## Licence
