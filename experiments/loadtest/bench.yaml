@@ -59,7 +59,7 @@ spec:
           drop: [ALL]
       resources:
         requests:
-          cpu: "4"
+          cpu: "2"
           memory: 4Gi
         limits:
           memory: 8Gi

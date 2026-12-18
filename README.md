@@ -21,18 +21,18 @@ Full test split, 3,080 messages, 8 requests at a time.
 
 ## Capacity
 
-Load test from inside the cluster with `vllm bench serve`, every test message (`experiments/loadtest/`).
+Load test from inside the cluster with `vllm bench serve`, every test message, four load generators in parallel (`experiments/loadtest/`).
 
 | Path | Peak requests/s | p95 at peak | GPU cost / 1k at peak |
 |---|---|---|---|
-| vLLM direct | ~450 | 1.7 s | $0.0012 |
+| vLLM direct | ~600 | 4 s | $0.0009 |
 | Gateway, 1 pod | 44 | 0.37 s | $0.013 |
 | Gateway, 4 pods | ~157 | 1.6 s | $0.0035 |
 | Gateway, 8 pods | ~255 | 1.2 s | $0.0022 |
 
 - One LiteLLM worker is CPU-bound at about 44 requests/s, so the gateway saturates before the GPU. Pods run one worker each and scale on CPU, 2 to 12.
-- Pods share rate limits and key budgets through Redis, and Postgres is sized for one connection pool per pod.
-- Each pod is capped at 1 CPU, which cost no throughput and leaves cores for vLLM.
+- Pods share rate limits and key budgets through Redis, and each is capped at 1 CPU, which cost no throughput.
+- vLLM's scheduler runs on one CPU core, which is full at ~600 requests/s while the GPU waits. The LoRA adapter costs about 24% of that; splitting the GPU into slices for more engines is not possible on this cloud VM.
 
 ## Architecture
 
