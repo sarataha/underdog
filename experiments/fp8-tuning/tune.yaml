@@ -1,0 +1,42 @@
+# Tunes vLLM's block-FP8 GEMM kernels on the GPU. The GPU must be free: scale vLLM to 0 first.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fp8-tune
+  namespace: models
+  labels:
+    app: fp8-tune
+spec:
+  restartPolicy: Never
+  securityContext:
+    seccompProfile:
+      type: Unconfined
+  containers:
+    - name: tune
+      image: vllm/vllm-openai-rocm:v0.35.0
+      command: ["sh", "-c", "cd /out && python3 /script/tune.py --tp-size 1 --input-type fp8 --out-dtype bfloat16 --save-path /out $TUNE_ARGS"]
+      env:
+        - name: TUNE_ARGS
+          value: ""
+        - name: TRITON_CACHE_DIR
+          value: /out/triton-cache
+      resources:
+        requests:
+          cpu: "4"
+          memory: 16Gi
+        limits:
+          amd.com/gpu: 1
+          memory: 32Gi
+      volumeMounts:
+        - name: script
+          mountPath: /script
+        - name: out
+          mountPath: /out
+  volumes:
+    - name: script
+      configMap:
+        name: fp8-tune-script
+    - name: out
+      hostPath:
+        path: /var/lib/fp8-tuning
+        type: DirectoryOrCreate

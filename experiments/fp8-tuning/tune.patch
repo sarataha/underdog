@@ -1,0 +1,79 @@
+--- a/benchmarks/kernels/benchmark_w8a8_block_fp8.py
++++ b/benchmarks/kernels/benchmark_w8a8_block_fp8.py
+@@ -87,7 +87,7 @@
+             triton.cdiv(M, META["BLOCK_SIZE_M"]) * triton.cdiv(N, META["BLOCK_SIZE_N"]),
+         )
+ 
+-    if A.dtype == torch.float8_e4m3fn:
++    if A.dtype == current_platform.fp8_dtype():
+         kernel = _w8a8_triton_block_scaled_mm
+     else:
+         raise RuntimeError("Currently, only support tune w8a8 block fp8 kernel.")
+@@ -167,41 +167,9 @@
+ 
+ 
+ def get_weight_shapes(tp_size):
+-    # NOTE(HandH1998): The weight shapes only works for DeepSeek-V3.
+-    # Modify them, if you tune for another different model.
+-    # cannot TP
+-    total = [
+-        (512 + 64, 7168),
+-        (2112, 7168),
+-        ((128 + 64) * 128, 7168),
+-        (128 * (128 + 128), 512),
+-        (7168, 16384),
+-        (7168, 18432),
+-    ]
+-    # N can TP
+-    n_tp = [
+-        (18432 * 2, 7168),
+-        ((128 + 64) * 128, 7168),
+-        (128 * (128 + 128), 512),
+-        (24576, 1536),
+-        (12288, 7168),
+-        (4096, 7168),
+-    ]
+-    # K can TP
+-    k_tp = [(7168, 18432), (7168, 16384), (7168, 2048)]
+-
+-    weight_shapes = []
+-    for t in total:
+-        weight_shapes.append(t)
+-    for n_t in n_tp:
+-        new_t = (n_t[0] // tp_size, n_t[1])
+-        weight_shapes.append(new_t)
+-    for k_t in k_tp:
+-        new_t = (k_t[0], k_t[1] // tp_size)
+-        weight_shapes.append(new_t)
+-    return weight_shapes
++    # Qwen3.8-27B at TP=1: the (N, K) shapes vLLM v0.35 reported as untuned.
++    return [(14336, 5120), (16384, 5120), (34816, 5120), (5120, 17408), (5120, 6144)]
+ 
+-
+ def benchmark_config(
+     A, B, As, Bs, block_size, config, out_dtype=torch.float16, num_iters=10
+ ):
+@@ -233,19 +201,20 @@
+     factor_for_scale = 1e-2
+ 
+     if input_type == "fp8":
+-        fp8_info = torch.finfo(torch.float8_e4m3fn)
++        fp8_dtype = current_platform.fp8_dtype()
++        fp8_info = torch.finfo(fp8_dtype)
+         fp8_max, fp8_min = fp8_info.max, fp8_info.min
+ 
+         device = current_platform.device_type
+         A_fp32 = (
+             (torch.rand(M, K, dtype=torch.float32, device=device) - 0.5) * 2 * fp8_max
+         )
+-        A = A_fp32.clamp(min=fp8_min, max=fp8_max).to(torch.float8_e4m3fn)
++        A = A_fp32.clamp(min=fp8_min, max=fp8_max).to(fp8_dtype)
+ 
+         B_fp32 = (
+             (torch.rand(N, K, dtype=torch.float32, device=device) - 0.5) * 2 * fp8_max
+         )
+-        B = B_fp32.clamp(min=fp8_min, max=fp8_max).to(torch.float8_e4m3fn)
++        B = B_fp32.clamp(min=fp8_min, max=fp8_max).to(fp8_dtype)
+     else:
+         raise RuntimeError("Currently, only support tune w8a8 block fp8 kernel.")
+ 
