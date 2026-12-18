@@ -21,7 +21,7 @@ Full test split, 3,080 messages, 8 requests at a time.
 
 ## Capacity
 
-Load test from inside the cluster with `vllm bench serve`, every test message, four load generators in parallel (`experiments/loadtest/`).
+Load test from inside the cluster with `vllm bench serve`, every test message (`experiments/loadtest/`). The vLLM row needed four load generators in parallel; one could not saturate it.
 
 | Path | Peak requests/s | p95 at peak | GPU cost / 1k at peak |
 |---|---|---|---|
