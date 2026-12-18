@@ -1,0 +1,82 @@
+# A larger model on the same GPU, applied by hand in place of the production model:
+#   sed "s|MODEL|Qwen/Qwen3.8-27B-FP8|" experiments/large-model/vllm.yaml | kubectl apply -f -
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: large
+  namespace: models
+  labels:
+    app: large
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: large
+  template:
+    metadata:
+      labels:
+        app: large
+    spec:
+      securityContext:
+        seccompProfile:
+          type: Unconfined
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai-rocm:v0.35.0
+          args:
+            - --model=MODEL
+            - --served-model-name=large
+            - --max-model-len=4096
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: HF_HOME
+              value: /cache/huggingface
+          resources:
+            requests:
+              cpu: "4"
+              memory: 32Gi
+            limits:
+              amd.com/gpu: 1
+              memory: 96Gi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          volumeMounts:
+            - name: cache
+              mountPath: /cache
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: cache
+          hostPath:
+            path: /var/lib/model-cache
+            type: DirectoryOrCreate
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: large
+  namespace: models
+spec:
+  selector:
+    app: large
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

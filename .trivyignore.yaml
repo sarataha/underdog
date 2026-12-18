@@ -12,5 +12,5 @@ misconfigurations:
     paths: ["platform/gpu/amdgpu-device-plugin.yaml"]
     statement: Upstream AMD manifest, kept as published apart from the pinned image tag.
   - id: KSV-0014
-    paths: ["platform/serving/qwen35-4b.yaml"]
+    paths: ["platform/serving/qwen35-4b.yaml", "experiments/large-model/vllm.yaml"]
     statement: vLLM compiles GPU kernels into /usr/local/lib and /root at runtime.
