@@ -1,38 +1,19 @@
 # underdog
 
-A self-hosted AI platform on one AMD MI300X: a small open model, fine-tuned for one job, served behind a gateway with a frontier model as fallback, deployed only from signed artifacts.
+A self-hosted AI platform on one AMD MI300X, and the experiments run on it. The platform serves a small open model fine-tuned for one job, behind a gateway with a frontier model as fallback, deployed only from signed artifacts.
 
 **Job:** sort online-banking customer messages into 77 intents ([Banking77](https://huggingface.co/datasets/PolyAI/banking77)).
 
-## Results
+## Experiments
 
-Full test split, 3,080 messages, 8 requests at a time.
+| Experiment | Question | Result |
+|---|---|---|
+| [Fine-tuning](experiments/fine-tuning/) | Can a fine-tuned 4B model beat Claude on one job? | 93.83% vs 84.71%, at $0.023 vs $2.11 per 1k requests |
+| [Training on Claude's labels](experiments/distillation/) | With no human labels, how good is a model trained on Claude's? | 84.81%: it matches Claude, mistakes included |
+| [Load test](experiments/loadtest/) | How much traffic does one GPU take? | vLLM ~600 requests/s; the gateway 44 per pod, so it now scales out |
+| [Why not a bigger model](experiments/large-model/) | Would a 27B model do the job without tuning, and does FP8 help? | 77.14% zero-shot; FP8 same accuracy, less memory, slower |
 
-| Model | Accuracy | Cost / 1k requests | Latency p50 / p95 |
-|---|---|---|---|
-| Claude Sonnet 5.5, zero-shot | 84.71% | $2.11 | 0.88 s / 2.88 s |
-| Qwen3.5-4B + LoRA, through the gateway | **93.83%** | **$0.023** | **0.33 s / 0.39 s** |
-
-- Self-hosted cost is GPU time at $1.99/hour. At full load it drops to about $0.002 per 1k (see Capacity).
-- A dedicated GPU bills even when idle: below about 950 requests per hour, the API is cheaper.
-- Inside the cluster the gateway adds 5 to 10 ms per request.
-- Published reference: fine-tuned BERT 93.66%.
-- Trained on Claude's labels instead of human ones ($3.33 with the Batch API), the same model scores 84.81%: it matches Claude, mistakes included. Human labels are worth 9 points.
-
-## Capacity
-
-Load test from inside the cluster with `vllm bench serve`, every test message (`experiments/loadtest/`). The vLLM row needed four load generators in parallel; one could not saturate it.
-
-| Path | Peak requests/s | p95 at peak | GPU cost / 1k at peak |
-|---|---|---|---|
-| vLLM direct | ~600 | 4 s | $0.0009 |
-| Gateway, 1 pod | 44 | 0.37 s | $0.013 |
-| Gateway, 4 pods | ~157 | 1.6 s | $0.0035 |
-| Gateway, 8 pods | ~255 | 1.2 s | $0.0022 |
-
-- One LiteLLM worker is CPU-bound at about 44 requests/s, so the gateway saturates before the GPU. Pods run one worker each and scale on CPU, 2 to 12.
-- Pods share rate limits and key budgets through Redis, and each is capped at 1 CPU, which cost no throughput.
-- vLLM's scheduler runs on one CPU core, which is full at ~600 requests/s while the GPU waits. The LoRA adapter costs about 24% of that; splitting the GPU into slices for more engines is not possible on this cloud VM.
+Each experiment has its own folder with the question, setup, results and how to rerun it.
 
 ## Architecture
 
@@ -60,7 +41,7 @@ flowchart LR
 |---|---|---|
 | Cluster | k3s v1.37, AMD GPU device plugin | Only SSH is open; the Kubernetes API is reached through an SSH tunnel |
 | Serving | vLLM v0.35, one base model with task adapters loaded as LoRA modules | Adapters arrive as signed images mounted read-only (image volumes). They cost about 16% throughput against a merged model and let one GPU serve many tasks. Only the gateway and Prometheus can reach vLLM (NetworkPolicy). |
-| Gateway | LiteLLM v1.114 with Postgres and Redis, 2 to 12 pods | Per-app keys limited to named models and a budget; each request names a fallback model with its own prompt. Pods scale on CPU and share limits through Redis. |
+| Gateway | LiteLLM v1.114 with Postgres and Redis, 2 to 12 pods | Per-app keys limited to named models and a budget; each request names a fallback model with its own prompt. Pods scale on CPU and share limits through Redis. Inside the cluster it adds 5 to 10 ms per request. |
 | Monitoring | kube-prometheus-stack, AMD device-metrics-exporter | One dashboard: traffic, latency, cost per 1k requests, GPU activity, memory and power |
 | Delivery | Flux v2.10 | Helm charts run as HelmReleases with automatic rollback; secrets are encrypted in git with SOPS and age |
 | Policy | Kyverno v1.20 | No privileged pods (one documented exception), fixed image tags, requests and limits; Flux images and adapter images must carry the right signature |
@@ -78,8 +59,6 @@ flowchart LR
 ```sh
 make help       # list targets
 make check      # what CI runs: lint, tests, policy tests, security scans
-uv run python -m underdog.data    # download Banking77, verify SHA-256
-uv run python -m underdog.score --model anthropic/claude-sonnet-5-5   # needs ANTHROPIC_API_KEY
 ```
 
 Classify one message through the gateway:
@@ -110,8 +89,6 @@ On the GPU machine (Unsloth): LoRA rank 16 on all linear layers, 3 epochs, batch
 python gpu/train.py --epochs 3 --out outputs/run
 ```
 
-To train on Claude's labels instead: `uv run python -m underdog.distill submit`, then `collect` once the batch ends, then add `--labels results/distill/train-claude.jsonl`.
-
 To ship a new adapter: commit its hashes to `adapters/<name>/SHA256SUMS`, publish a release tagged `adapter-<name>-v<n>` with `adapter_config.json` and `adapter_model.safetensors`, then pin the signed image's digest in `platform/serving/`.
 
 ## Limits
@@ -130,7 +107,7 @@ adapters/     adapter image definition and expected hashes
 platform/     everything Flux deploys: gpu, serving, gateway, monitoring, policy
 clusters/     Flux entry point for the cluster
 tests/        unit tests and Kyverno policy tests
-experiments/  measurements run by hand, such as the load test
+experiments/  one folder per experiment, each with its own README
 ```
 
 ## Licence
