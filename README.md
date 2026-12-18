@@ -17,6 +17,7 @@ Full test split, 3,080 messages, 8 requests at a time.
 - A dedicated GPU bills even when idle: below about 950 requests per hour, the API is cheaper.
 - Inside the cluster the gateway adds 5 to 10 ms per request.
 - Published reference: fine-tuned BERT 93.66%.
+- Trained on Claude's labels instead of human ones ($3.33 with the Batch API), the same model scores 84.81%: it matches Claude, mistakes included. Human labels are worth 9 points.
 
 ## Capacity
 
@@ -108,6 +109,8 @@ On the GPU machine (Unsloth): LoRA rank 16 on all linear layers, 3 epochs, batch
 ```sh
 python gpu/train.py --epochs 3 --out outputs/run
 ```
+
+To train on Claude's labels instead: `uv run python -m underdog.distill submit`, then `collect` once the batch ends, then add `--labels results/distill/train-claude.jsonl`.
 
 To ship a new adapter: commit its hashes to `adapters/<name>/SHA256SUMS`, publish a release tagged `adapter-<name>-v<n>` with `adapter_config.json` and `adapter_model.safetensors`, then pin the signed image's digest in `platform/serving/`.
 
