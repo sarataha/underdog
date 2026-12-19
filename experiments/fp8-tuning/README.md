@@ -19,6 +19,7 @@ Tuning took 3.1 hours, almost all of it Triton compiling the 1,280 kernel varian
 | 256 | 2,004 | 1,779 | 1,967 |
 
 - Tuning recovered most of FP8's loss: within about 2% of BF16 from 128 users up, with 21 GiB less GPU memory. With few users BF16 is still faster.
+- On the [recommended setup](../large-model/) FP8 does better without these configs: 83 tokens/s for one user and 2,461 at 256 users, because it runs AMD's own FP8 kernel. Tuning only matters when vLLM runs on its defaults.
 - Banking77 accuracy unchanged: 77.21% tuned against 77.14% untuned.
 
 Raw output and the five tuned configs are in [`results/`](results/).

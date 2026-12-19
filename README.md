@@ -11,8 +11,8 @@ A self-hosted AI platform on one AMD MI300X, and the experiments run on it. The 
 | [Fine-tuning](experiments/fine-tuning/) | Can a fine-tuned 4B model beat Claude on one job? | 93.83% vs 84.71%, at $0.023 vs $2.11 per 1k requests |
 | [Training on Claude's labels](experiments/distillation/) | With no human labels, how good is a model trained on Claude's? | 84.81%: it matches Claude, mistakes included |
 | [Load test](experiments/loadtest/) | How much traffic does one GPU take? | vLLM ~600 requests/s; the gateway 44 per pod, so it now scales out |
-| [Why not a bigger model](experiments/large-model/) | Would a 27B model do the job without tuning, and does FP8 help? | 77.14% zero-shot; FP8 same accuracy, less memory, slower |
-| [Tuning FP8 kernels](experiments/fp8-tuning/) | How much of FP8's slowdown is untuned kernels? | Most of it: tuned FP8 within ~2% of BF16 at high load |
+| [Why not a bigger model](experiments/large-model/) | Would a 27B model do the job without tuning, and does FP8 help? | ~77% zero-shot; on the recommended setup FP8 is fastest at every load, same accuracy, 21 GiB less memory |
+| [Tuning FP8 kernels](experiments/fp8-tuning/) | How much of FP8's slowdown on vLLM's defaults is untuned kernels? | Most of it, but the recommended setup does better without tuning |
 
 Each experiment has its own folder with the question, setup, results and how to rerun it.
 

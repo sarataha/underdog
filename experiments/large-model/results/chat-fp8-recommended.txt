@@ -1,0 +1,49 @@
+== c=1 n=32
+Failed requests:                         0         
+Request throughput (req/s):              0.33      
+Output token throughput (tok/s):         83.34     
+P95 TTFT (ms):                           130.23    
+P50 TPOT (ms):                           11.58     
+P95 TPOT (ms):                           11.61     
+== c=4 n=32
+Failed requests:                         0         
+Request throughput (req/s):              1.17      
+Output token throughput (tok/s):         300.57    
+P95 TTFT (ms):                           276.94    
+P50 TPOT (ms):                           12.35     
+P95 TPOT (ms):                           12.38     
+== c=16 n=128
+Failed requests:                         0         
+Request throughput (req/s):              3.67      
+Output token throughput (tok/s):         939.91    
+P95 TTFT (ms):                           770.21    
+P50 TPOT (ms):                           14.10     
+P95 TPOT (ms):                           15.98     
+== c=32 n=256
+Failed requests:                         0         
+Request throughput (req/s):              5.61      
+Output token throughput (tok/s):         1437.28   
+P95 TTFT (ms):                           1464.91   
+P50 TPOT (ms):                           16.63     
+P95 TPOT (ms):                           16.71     
+== c=64 n=512
+Failed requests:                         0         
+Request throughput (req/s):              7.60      
+Output token throughput (tok/s):         1945.61   
+P95 TTFT (ms):                           2894.86   
+P50 TPOT (ms):                           24.41     
+P95 TPOT (ms):                           26.82     
+== c=128 n=1024
+Failed requests:                         0         
+Request throughput (req/s):              8.84      
+Output token throughput (tok/s):         2264.08   
+P95 TTFT (ms):                           4534.68   
+P50 TPOT (ms):                           45.05     
+P95 TPOT (ms):                           50.35     
+== c=256 n=2048
+Failed requests:                         0         
+Request throughput (req/s):              9.62      
+Output token throughput (tok/s):         2461.49   
+P95 TTFT (ms):                           6920.30   
+P50 TPOT (ms):                           88.78     
+P95 TPOT (ms):                           97.81     

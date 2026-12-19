@@ -16,7 +16,7 @@ What running this platform taught, with the reason behind each. Results live in 
 
 ## FP8 and kernels
 
-- **FP8 saves memory, not always time.** Same accuracy, 21 GiB less, but slower than BF16 on every load, because vLLM had no tuned kernel settings for this model on this GPU.
+- **FP8 speed depends on the kernel path, not the format.** On vLLM's defaults FP8 was slower than BF16 at every load, through a generic kernel with no tuned settings for this model on this GPU. On the recipe's settings it ran AMD's own FP8 kernel and was the fastest at every load, with the same accuracy and 21 GiB less memory.
 - **The MI300X uses a different FP8 format.** It runs `float8_e4m3fnuz`; most code assumes `float8_e4m3fn`. vLLM's block-FP8 tuner hard-codes the latter, so on the MI300X it times a path 8 to 12 times slower than the one serving uses.
 - **Triton compiles once per kind of input.** Tuning spends most of its time compiling 1,280 kernel variants: about 25 minutes each for batch size 1 and 2, then 2 seconds each for 4 and 8, which reuse batch size 2's kernels. Keep the compile cache on disk so a restart skips it.
 - **A shape that divides by 16 recompiles everything.** Triton builds a separate kernel when an integer argument is a multiple of 16. K=6144 gives 48 blocks of 128, a multiple of 16, so that shape recompiled all 1,280 variants while K=5120 (40 blocks) and K=17408 (136 blocks) shared one build.
